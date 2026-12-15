@@ -1,4 +1,4 @@
-import { SECTIONS } from "./schema.js";
+import { SECTIONS } from "./schema.js?v=3";
 
 /* ============================================================
    Tiny DOM helpers
@@ -48,28 +48,37 @@ async function api(path, opts = {}) {
 }
 
 // Shrink photos in the browser before upload: max 1800px, WebP.
-async function compressImage(file) {
+// Contact photos (jpeg: true) become a small JPEG instead, so they can
+// also be saved inside the vCard, which phones only accept as JPEG/PNG.
+async function compressImage(file, { jpeg = false } = {}) {
   if (!/^image\/(jpeg|png|webp|avif)$/.test(file.type)) return file;
   try {
     const bmp = await createImageBitmap(file);
-    const MAX = 1800;
+    const MAX = jpeg ? 800 : 1800;
     const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
     const w = Math.round(bmp.width * scale);
     const hgt = Math.round(bmp.height * scale);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = hgt;
-    canvas.getContext("2d").drawImage(bmp, 0, 0, w, hgt);
-    const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" });
+    const ctx = canvas.getContext("2d");
+    if (jpeg) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, hgt);
+    }
+    ctx.drawImage(bmp, 0, 0, w, hgt);
+    const type = jpeg ? "image/jpeg" : "image/webp";
+    const blob = await new Promise((r) => canvas.toBlob(r, type, jpeg ? 0.85 : 0.82));
+    if (!blob) return file;
+    if (!jpeg && blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + (jpeg ? ".jpg" : ".webp"), { type });
   } catch {
     return file;
   }
 }
 
-async function uploadFile(file, { compress = true } = {}) {
-  const f = compress ? await compressImage(file) : file;
+async function uploadFile(file, { compress = true, jpeg = false } = {}) {
+  const f = compress ? await compressImage(file, { jpeg }) : file;
   const fd = new FormData();
   fd.append("file", f);
   const { url } = await api("/api/admin/upload", { method: "POST", body: fd });
@@ -352,7 +361,7 @@ function uploadField(f, obj, id) {
     preview.classList.add("is-busy");
     uploadBtn.disabled = true;
     try {
-      const u = await uploadFile(file, { compress: isImage && !f.noCompress });
+      const u = await uploadFile(file, { compress: isImage && !f.noCompress, jpeg: !!f.photo });
       set(u);
       meta.textContent = `Uploaded ${file.name}`;
       toast("Uploaded. Click Save changes to publish it.", "ok");

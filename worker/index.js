@@ -13,6 +13,7 @@
 
 import seed from "./seed.json";
 import { renderPage, safeUrl, cvFile } from "./render.js";
+import { cardData, renderCard, vcard } from "./card.js";
 import { SECTIONS, SECTION_KEYS } from "../public/admin/schema.js";
 
 const COOKIE = "kiyas_admin";
@@ -248,6 +249,33 @@ async function cv(req, env) {
   });
 }
 
+// Photo for the vCard: only JPEG/PNG under ~400 KB, base64-encoded.
+async function vcardPhoto(env, req, src) {
+  if (!src || !src.startsWith("/")) return null;
+  try {
+    let bytes = null;
+    let type = "";
+    if (src.startsWith("/media/")) {
+      const obj = await env.MEDIA.get(src.slice(7));
+      if (!obj) return null;
+      type = obj.httpMetadata?.contentType || "";
+      bytes = new Uint8Array(await obj.arrayBuffer());
+    } else {
+      const res = await env.ASSETS.fetch(new Request(new URL(src.split("?")[0], req.url)));
+      if (!res.ok) return null;
+      type = res.headers.get("content-type") || "";
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+    const kind = /jpe?g/i.test(type) ? "JPEG" : /png/i.test(type) ? "PNG" : "";
+    if (!kind || bytes.length > 400 * 1024) return null;
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { type: kind, b64: btoa(bin) };
+  } catch {
+    return null;
+  }
+}
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -265,6 +293,27 @@ export default {
         const html = renderPage(await loadContent(env), url.origin);
         return new Response(method === "HEAD" ? null : html, {
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...SECURITY_HEADERS },
+        });
+      }
+
+      if ((pathname === "/card" || pathname === "/card/") && (method === "GET" || method === "HEAD")) {
+        const html = renderCard(cardData(await loadContent(env)), url.origin);
+        return new Response(method === "HEAD" ? null : html, {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-robots-tag": "noindex", ...SECURITY_HEADERS },
+        });
+      }
+
+      if (pathname === "/card.vcf" && (method === "GET" || method === "HEAD")) {
+        const d = cardData(await loadContent(env));
+        const body = vcard(d, url.origin, await vcardPhoto(env, req, d.photo));
+        const file = `${String(d.name || "contact").trim().replace(/[^\w.-]+/g, "-")}.vcf`;
+        return new Response(method === "HEAD" ? null : body, {
+          headers: {
+            "content-type": "text/vcard; charset=utf-8",
+            "content-disposition": `attachment; filename="${file}"`,
+            "cache-control": "no-cache",
+            "x-robots-tag": "noindex",
+          },
         });
       }
 

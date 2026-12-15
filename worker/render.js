@@ -97,6 +97,7 @@ function hero(h, site) {
     social.push(
       `<a href="mailto:${esc(h.email)}" aria-label="Email" title="Email"><i class="fa-solid fa-envelope" aria-hidden="true"></i></a>`
     );
+  social.push(`<a href="/card" aria-label="Contact card" title="Contact card"><i class="fa-solid fa-id-card" aria-hidden="true"></i></a>`);
 
   const stats = arr(h.stats);
   return `
@@ -360,6 +361,7 @@ function contact(c, site, h) {
           <div class="contact-actions">
             ${has(c.email) ? `<a class="btn btn-solid" href="mailto:${esc(c.email)}"><i class="fa-solid fa-envelope" aria-hidden="true"></i> ${esc(c.email)}</a>` : ""}
             ${cv ? `<a class="btn btn-glass" href="/cv" download="${esc(cvFile(site))}"><i class="fa-solid fa-download" aria-hidden="true"></i> Download CV</a>` : ""}
+            <a class="btn btn-glass" href="/card"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Contact card</a>
           </div>
           ${meta.length ? `<ul class="contact-meta">${meta.join("")}</ul>` : ""}
           ${
@@ -481,6 +483,7 @@ export function renderPage(c, origin) {
     <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
       <nav aria-label="Mobile">
         ${mobileNav}
+        <a href="/card">Contact card</a>
         ${cv ? `<a class="btn btn-solid" href="/cv" download="${cvName}"><i class="fa-solid fa-download" aria-hidden="true"></i> Download CV</a>` : ""}
       </nav>
     </div>
